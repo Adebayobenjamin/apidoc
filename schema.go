@@ -1,6 +1,7 @@
 package apidoc
 
 import (
+	"encoding/json"
 	"reflect"
 	"strconv"
 	"strings"
@@ -169,6 +170,8 @@ func (sc *schemaCollector) fieldToProperty(field reflect.StructField) map[string
 	return prop
 }
 
+var rawMessageType = reflect.TypeOf(json.RawMessage(nil))
+
 // knownType checks for well-known types that map to specific OpenAPI schemas.
 func knownType(t reflect.Type) (map[string]any, bool) {
 	pkg := t.PkgPath()
@@ -179,6 +182,8 @@ func knownType(t reflect.Type) (map[string]any, bool) {
 		return map[string]any{"type": "string", "format": "uuid"}, true
 	case pkg == "time" && name == "Time":
 		return map[string]any{"type": "string", "format": "date-time"}, true
+	case t == rawMessageType:
+		return map[string]any{}, true
 	}
 
 	// Types whose underlying kind is string (e.g. models.Password, CommChannel).
@@ -289,6 +294,13 @@ func containsOption(opts, value string) bool {
 func convertExample(s string, t reflect.Type) any {
 	if t.Kind() == reflect.Ptr {
 		t = t.Elem()
+	}
+	if t == rawMessageType {
+		var v any
+		if err := json.Unmarshal([]byte(s), &v); err == nil {
+			return v
+		}
+		return s
 	}
 	switch t.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
